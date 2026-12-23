@@ -1,0 +1,77 @@
+services:
+  mongodb:
+    image: mongo:8.0
+    container_name: mongodb
+    restart: unless-stopped
+    volumes:
+      - mongo-data:/data/db
+    ports:
+      - "127.0.0.1:27018:27017"
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  acquisition-service:
+    build:
+      context: ./acquisition-service
+      dockerfile: Dockerfile
+    container_name: acquisition-service
+    restart: unless-stopped
+    environment:
+      - PORT=${PORT_ACQ}
+      - MONGO_URI=${MONGO_URI}
+      - KUNNA_URL=${KUNNA_URL}
+      - TOKEN=${TOKEN}
+      - KUNNA_ALIAS=${KUNNA_ALIAS}
+      - NODE_TLS_REJECT_UNAUTHORIZED=0
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    ports:
+      - "3001:3001"
+
+  prediction-service:
+    build:
+      context: ./prediction-service
+      dockerfile: Dockerfile
+    container_name: prediction-service
+    restart: unless-stopped
+    environment:
+      - PORT=${PORT_PRE}
+      - MONGO_URI=${MONGO_URI}
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    ports:
+      - "3002:3002"
+
+  orchestrator-service:
+    build:
+      context: ./orchestrator-service
+      dockerfile: Dockerfile
+    container_name: orchestrator-service
+    restart: unless-stopped
+    environment:
+      - PORT=${PORT_ORQ}
+      - ACQUISITION_URL=${ACQUISITION_URL}
+      - PREDICTION_URL=${PREDICTION_URL}
+    depends_on:
+      - acquisition-service
+      - prediction-service
+    ports:
+      - "8080:8080"
+  
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: frontend
+    restart: unless-stopped
+    ports:
+      - "${PORT_FRONTEND}:80"
+  
+volumes:
+  mongo-data:
